@@ -454,19 +454,19 @@
         "type": "github"
       }
     },
-    "plugins-shelua": {
+    "plugins-shelly": {
       "flake": false,
       "locked": {
-        "lastModified": 1794670504,
-        "narHash": "sha256-+uAzML1HYDRB0O2KKmDfnXQcDAoQN/FplbXZOSgkQ/c=",
+        "lastModified": 1795976193,
+        "narHash": "sha256-qIlsVIh5dIEnG91/PYFuqr8sDzk7CRcjFpxMFuupXFM=",
         "owner": "BirdeeHub",
-        "repo": "shelua",
-        "rev": "a12b646d77835ee0feb38007c9c68351dee53297",
+        "repo": "shelly",
+        "rev": "a7debf317fa75721b6b8e8a58fe80b4c6875e6c6",
         "type": "github"
       },
       "original": {
         "owner": "BirdeeHub",
-        "repo": "shelua",
+        "repo": "shelly",
         "type": "github"
       }
     },
@@ -559,7 +559,7 @@
         "plugins-nvim-luaref": "plugins-nvim-luaref",
         "plugins-opencode-nvim": "plugins-opencode-nvim",
         "plugins-rustaceanvim": "plugins-rustaceanvim",
-        "plugins-shelua": "plugins-shelua",
+        "plugins-shelly": "plugins-shelly",
         "plugins-snacks-nvim": "plugins-snacks-nvim",
         "plugins-tmux-navigate": "plugins-tmux-navigate",
         "plugins-visual-whitespace": "plugins-visual-whitespace",

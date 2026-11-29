@@ -24,40 +24,65 @@ function M.split_string(str, delimiter)
   return result
 end
 
----@module 'sh'
----@param sh? Shelua
+---@param cmd string[]
+---@param opts? { env?: table<string,string>, stdin?: string|string[]|fun():string? }
+---@return { code: integer, stdout: string, stderr: string }
+local function bw(cmd, opts)
+  opts = opts or {}
+  local isfin = type(opts.stdin) == "function"
+  local stdin = isfin and true or opts.stdin
+  ---@cast stdin string|string[]|true?
+  local cmd = vim.system(cmd, {
+    text = true,
+    env = opts.env,
+    stdin = stdin,
+  })
+  if isfin then
+    local towrite = opts.stdin()
+    while towrite do
+      cmd:write(towrite)
+    end
+    cmd:write(nil)
+  end
+  local res = cmd:wait()
+  return {
+    code = res.code,
+    stdout = vim.trim(res.stdout or ""),
+    stderr = vim.trim(res.stderr or ""),
+  }
+end
+
 ---@return string? session
 ---@return boolean ok
-function M.authTerminal(sh)
-  sh = sh or require('shelua').add_reprs(nil, "uv") { proper_pipes = false, escape_args = false, assert_zero = false, shell = "uv" }
+function M.authTerminal()
   local function full_logon()
     local email = vim.fn.inputsecret('Enter email: ')
     local pass = vim.fn.inputsecret('Enter password: ')
     local done = false
-    local ret = sh.bw("login", "--raw", "--quiet", "--passwordenv", "BWPASS", email, {
-      __env = { BWPASS = pass, },
-      __input = function()
+    local ret = bw({ "bw", "login", "--raw", "--quiet", "--passwordenv", "BWPASS", email }, {
+      env = { BWPASS = pass },
+      stdin = function()
         if not done then
           done = true
           return vim.fn.inputsecret('New device login code: ')
-        else
-          return nil
         end
-      end
+        return nil
+      end,
     })
-    return pass, ret.__exitcode == 0
+    return pass, ret.code == 0
   end
   local function unlock(password)
-    local ret = sh.bw("unlock", "--raw", "--nointeraction", "--passwordenv", "BWPASS", { __input = false,
-      __env = { BWPASS = password or vim.fn.inputsecret('Enter password: ') },
+    local ret = bw({ "bw", "unlock", "--raw", "--nointeraction", "--passwordenv", "BWPASS" }, {
+      env = { BWPASS = password or vim.fn.inputsecret('Enter password: ') },
     })
-    return tostring(ret), ret.__exitcode == 0
+    return ret.stdout, ret.code == 0
   end
   local session = os.getenv('BW_SESSION')
   if session then
     return session, true
   else
-    if tostring(sh.bw("login", "--check")) == "You are logged in!" then
+    local login_check = bw({ "bw", "login", "--check" })
+    if login_check.stdout == "You are logged in!" then
       return unlock()
     else
       local pass, ok = full_logon()
@@ -89,12 +114,13 @@ function M.get_auths(entries)
   end
   local final = {}
   if next(to_fetch) ~= nil then
-    local sh = require('shelua').add_reprs(nil, "uv") { proper_pipes = false, escape_args = false, assert_zero = false, shell = "uv" }
-    local session, ok = M.authTerminal(sh)
+    local session, ok = M.authTerminal()
     if session and ok then
       for name, entry in pairs(to_fetch) do
-        local ret = sh.bw("get", "--nointeraction", unpack(entry.bw_id), { __env = { BW_SESSION = session }, __input = false, })
-        local key = ret.__exitcode == 0 and tostring(ret) or nil
+        local cmd = { "bw", "get", "--nointeraction" }
+        vim.list_extend(cmd, entry.bw_id)
+        local ret = bw(cmd, { env = { BW_SESSION = session } })
+        local key = ret.code == 0 and ret.stdout or nil
         if entry.cache and key then
           local handle = io.open(entry.localpath, "w")
           if handle then
