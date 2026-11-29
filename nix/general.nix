@@ -39,8 +39,8 @@
       }
       config.nvim-lib.neovimPlugins.argmark
       config.nvim-lib.neovimPlugins.tmux-navigate
-      config.nvim-lib.neovimPlugins.shelua
-      # "/home/birdee/Projects/shelua"
+      config.nvim-lib.neovimPlugins.shelly
+      # "/home/birdee/Projects/shelly"
       nvim-spectre
       luvit-meta
     ];

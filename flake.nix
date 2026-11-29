@@ -88,8 +88,8 @@
       # url = "git+file:/home/birdee/Projects/lzextras";
       flake = false;
     };
-    plugins-shelua = {
-      url = "github:BirdeeHub/shelua";
+    plugins-shelly = {
+      url = "github:BirdeeHub/shelly";
       flake = false;
     };
     plugins-fn_finder = {
