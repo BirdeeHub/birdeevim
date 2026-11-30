@@ -1,5 +1,5 @@
 return function(uv)
-	local M
+	local M = {}
 
 	--- Waits for a condition to be true or timeout.
 	--- Use this specific signature for wait so that our stuff is compatible with neovim
@@ -8,7 +8,7 @@ return function(uv)
 	--- @param interval? integer: how often to poll (in ms)
 	--- @param fast_return? boolean: run check immediately first
 	--- @return boolean: true if condition met, false if timed out
-	M.wait = (vim or {}).wait or function(timeout, callback, interval, fast_return)
+	M.wait = (_G.vim or {}).wait or function(timeout, callback, interval, fast_return)
 		if fast_return and callback() then
 			return true
 		end

@@ -48,7 +48,7 @@ end
 
 local function mkResolver(settings)
 	return function(self, resolve)
-		return collect_chain(self)
+		return collect_chain(self, resolve)
 	end
 end
 
