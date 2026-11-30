@@ -16,26 +16,39 @@ local MP = ...
 local base = (MP or "shelly.luv"):gsub("%.init$", "") .. "."
 local lib = require(base .. "lib")(uv)
 
+local function sorted_keys(t)
+	local keys = {}
+	for k in pairs(t) do
+		table.insert(keys, k)
+	end
+	table.sort(keys)
+	return keys
+end
+
+local function trim(s)
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function collect_context_chain(ctx, resolve)
+	local nodes = {}
+	while ctx do
+		table.insert(nodes, 1, ctx)
+		ctx = resolve(ctx.parent)
+	end
+	return nodes
+end
+
+local function collect_chain(value, resolve)
+	local ctx = resolve(value)
+	if not ctx then
+		return nil
+	end
+	return collect_context_chain(ctx, resolve)
+end
+
 local function mkResolver(settings)
 	return function(self, resolve)
-		local function recursive_resolve(value)
-			local ctx = resolve(value)
-			if ctx then
-				local args = {}
-				for k, v in pairs(ctx.args) do
-					args[k] = recursive_resolve(v)
-				end
-				ctx.args = args
-				ctx.parent = recursive_resolve(ctx.parent) or ctx.parent
-				return ctx
-			else
-				return value
-			end
-		end
-		local ctx = recursive_resolve(self)
-		local final = ctx
-		ctx.meta.result = final
-		return final
+		return collect_chain(self)
 	end
 end
 
@@ -57,6 +70,16 @@ local function mkOptionPasser(settings, resolve)
 end
 
 local function mkSpecialCallAction(settings, resolve)
+	local function mark(self, key, value)
+		local ctx = resolve(self)
+		ctx.cache[key] = value
+	end
+	local function append_mark(self, key, value)
+		local ctx = resolve(self)
+		local cache = ctx.cache
+		cache[key] = cache[key] or {}
+		table.insert(cache[key], value)
+	end
 	return function(SKIP, self, value)
 		return self
 	end
@@ -119,7 +142,7 @@ local function creator(new, ro, parent)
 		get_extra_child_meta = ro.get_extra_child_meta,
 	}
 	for _, f in ipairs(new_mt.decorators) do
-		f(new, parent, capabilities)
+		f(new, capabilities, parent)
 	end
 end
 getmetatable(M).set_creator(creator)
