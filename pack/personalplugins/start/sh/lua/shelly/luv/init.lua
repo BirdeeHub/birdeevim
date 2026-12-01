@@ -65,7 +65,9 @@ local function mkOptionPasser(settings, resolve)
 		for k, v in pairs(parent_opts.env or {}) do
 			opts.env[k] = v
 		end
-		return { opts = opts }
+		-- we use the message table to store the result when uv.spawn callback returns it
+		-- and check it for polling and waiting
+		return { opts = opts }, { }
 	end
 end
 
@@ -108,11 +110,9 @@ local function command_tostring(self)
 	return (tostring(result and result.output or "")):match("^%s*(.-)%s*$")
 end
 
-local M = require("piper")()
 local SECRET, REPLY = {}, {}
-local function creator(new, ro, parent)
+return require("piper")(function(new, ro, parent)
 	local new_mt = getmetatable(new)
-	new_mt.set_creator = nil
 	local parent_mt = getmetatable(parent)
 
 	new_mt.decorators = {}
@@ -123,7 +123,6 @@ local function creator(new, ro, parent)
 	new_mt.opts = {}
 
 	ro.set_secrets(SECRET, REPLY)
-	ro.set_creator(creator)
 	ro.set_resolver(mkResolver(new_mt))
 	ro.set_option_passer(mkOptionPasser(new_mt, ro.resolve))
 	ro.set_special_call_action(mkSpecialCallAction(new_mt, ro.resolve))
@@ -144,6 +143,4 @@ local function creator(new, ro, parent)
 	for _, f in ipairs(new_mt.decorators) do
 		f(new, capabilities, parent)
 	end
-end
-getmetatable(M).set_creator(creator)
-return M[nil]
+end)

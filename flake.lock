@@ -345,11 +345,11 @@
     "plugins-fn_finder": {
       "flake": false,
       "locked": {
-        "lastModified": 1779221869,
-        "narHash": "sha256-SQcueeBkCcPgXlyksYScmXvgxA/dhvQCkZi1UDPEurA=",
+        "lastModified": 1796085599,
+        "narHash": "sha256-LsMmoDuASDc1OrAKIGWPaMqJgmzYt816xVDVzrK5L0Q=",
         "owner": "BirdeeHub",
         "repo": "fn_finder",
-        "rev": "7a1d4c6b2e93e10e883ecfc2ecb1517c60eb444b",
+        "rev": "f872f81980fc7b75a1a7c0e6c6285423f7056048",
         "type": "github"
       },
       "original": {
@@ -691,11 +691,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795379121,
-        "narHash": "sha256-ozYI9QzZHThJ6gek0zw3U7VWtbij7GWMoIyKeVUHB04=",
+        "lastModified": 1795944429,
+        "narHash": "sha256-99m27qaukQ/o9YZfuINO74MfK3lFk3+HesgvYATZeZI=",
         "owner": "nix-community",
         "repo": "nix-wrapper-modules",
-        "rev": "c35c43d2e5be66fe1172a1772fe81d1fa0a6ac96",
+        "rev": "58ec472d2543308372934a74323efc0b5546922b",
         "type": "github"
       },
       "original": {
