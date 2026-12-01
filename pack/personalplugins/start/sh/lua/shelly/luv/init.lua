@@ -16,6 +16,17 @@ local MP = ...
 local base = (MP or "shelly.luv"):gsub("%.init$", "") .. "."
 local lib = require(base .. "lib")(uv)
 
+local MAX_TIMEOUT = 2 ^ 31 - 1
+
+-- passed to :kill on the process handle
+local SIG = {
+	HUP = 1,
+	INT = 2,
+	KILL = 9,
+	TERM = 15,
+	-- STOP = 17,19,23
+}
+
 local function sorted_keys(t)
 	local keys = {}
 	for k in pairs(t) do
@@ -53,7 +64,7 @@ local function mkResolver(settings)
 end
 
 local function mkOptionPasser(settings, resolve)
-	return function(parent_meta)
+	return function(parent_meta, ctx)
 		local parent_opts = parent_meta.opts or {}
 		local opts = {}
 		for k, v in pairs(parent_opts) do
@@ -67,7 +78,7 @@ local function mkOptionPasser(settings, resolve)
 		end
 		-- we use the message table to store the result when uv.spawn callback returns it
 		-- and check it for polling and waiting
-		return { opts = opts }, { }
+		return { opts = opts }, {}
 	end
 end
 
@@ -88,7 +99,7 @@ local function mkSpecialCallAction(settings, resolve)
 end
 
 local function mkRootCall(settings)
-	return function (self, first, ...)
+	return function(self, first, ...)
 		-- local mt = getmetatable(self)
 		local n = select("#", ...)
 		local ftype = type(first)
