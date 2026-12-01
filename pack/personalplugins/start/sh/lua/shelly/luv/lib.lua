@@ -55,7 +55,7 @@ return function(uv)
 	end
 
 	--- @param receiver uv.uv_stream_t
-	--- @param data string[]|string|fun()|nil
+	--- @param data uv.uv_stream_t|string[]|string|fun()|nil
 	--- @param on_exit fun(err?)?
 	function M.write(receiver, data, on_exit)
 		local call_exit = on_exit and on_exit or function() end
@@ -73,6 +73,62 @@ return function(uv)
 			local ok, err = receiver:write(data, on_exit)
 			if not ok and err then
 				call_exit(err)
+			end
+		elseif ty == "userdata" then
+			local finished = false
+			local reading_done = false
+			local pending = 0
+			local read_error
+
+			local function finish(err)
+				if finished then
+					return
+				end
+				finished = true
+				data:read_stop()
+				M.close_handle(data)
+				call_exit(err)
+			end
+
+			local function check_done()
+				if reading_done and pending == 0 then
+					finish(read_error)
+				end
+			end
+
+			local ok, err = data:read_start(function(read_err, chunk)
+				if finished or reading_done then
+					return
+				end
+
+				if chunk then
+					pending = pending + 1
+
+					local success, write_err = receiver:write(chunk, function(e)
+						pending = pending - 1
+
+						if e then
+							finish(e)
+						else
+							check_done()
+						end
+					end)
+
+					if not success then
+						pending = pending - 1
+						finish(write_err)
+					end
+				else
+					reading_done = true
+					read_error = read_err ~= "EOF" and read_err or nil
+					check_done()
+				end
+			end)
+
+			if not ok then
+				reading_done = true
+				read_error = err
+				check_done()
 			end
 		elseif ty == "function" then
 			local i = 0
@@ -156,27 +212,9 @@ return function(uv)
 				end
 				return
 			end
-			if type(input) == "userdata" then
-				---@cast input uv.uv_stream_t
-				input:read_start(function(err, d)
-					if d then
-						local ok, e = receiver:write(d)
-						if not ok then
-							input:read_stop()
-							M.close_handle(input)
-							process_next(i + 1, e)
-						end
-					else
-						input:read_stop()
-						M.close_handle(input)
-						process_next(i + 1, err ~= "EOF" and err or nil)
-					end
-				end)
-			else
-				M.write(receiver, input, function(err)
-					process_next(i + 1, err)
-				end)
-			end
+			M.write(receiver, input, function(err)
+				process_next(i + 1, err)
+			end)
 		end
 		process_next(1)
 	end
