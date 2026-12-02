@@ -54,22 +54,43 @@ return function(uv)
 		end
 	end
 
+	--- @param timeout integer
+	--- @param cb fun()
+	--- @return uv.uv_timer_t
+	function M.timer_oneshot(timeout, cb)
+	  local timer = assert(uv.new_timer())
+	  timer:start(timeout, 0, function()
+		timer:stop()
+		timer:close()
+		cb()
+	  end)
+	  return timer
+	end
+
 	--- @param receiver uv.uv_stream_t
 	--- @param data uv.uv_stream_t|string[]|string|fun()|nil
 	--- @param on_exit fun(err?)?
-	function M.write(receiver, data, on_exit)
+	--- @param cache string[]?
+	function M.write(receiver, data, on_exit, cache)
 		local call_exit = on_exit and on_exit or function() end
 		local ty = type(data)
 		if ty == "table" then
 			local new = {}
 			for _, v in ipairs(data) do
-				table.insert(new, v .. "\n")
+				local s = v .. "\n"
+				table.insert(new, s)
+				if cache then
+					table.insert(cache, s)
+				end
 			end
 			local ok, err = receiver:write(new, on_exit)
 			if not ok and err then
 				call_exit(err)
 			end
 		elseif ty == "string" then
+			if cache then
+				table.insert(cache, data)
+			end
 			local ok, err = receiver:write(data, on_exit)
 			if not ok and err then
 				call_exit(err)
@@ -104,6 +125,9 @@ return function(uv)
 				if chunk then
 					pending = pending + 1
 
+					if cache then
+						table.insert(cache, chunk)
+					end
 					local success, write_err = receiver:write(chunk, function(e)
 						pending = pending - 1
 
@@ -144,6 +168,9 @@ return function(uv)
 					end
 				end
 				i = i + 1
+				if cache then
+					table.insert(cache, new)
+				end
 				---@diagnostic disable-next-line:param-type-mismatch
 				local ok, err = receiver:write(new, function(e)
 					i = i - 1
@@ -188,7 +215,8 @@ return function(uv)
 	--- @param data (string[]|string|fun()|uv.uv_stream_t)[]
 	--- @param close boolean?
 	--- @param on_exit fun(err?)?
-	function M.write_sequential(receiver, data, close, on_exit)
+	--- @param cache string[]?
+	function M.write_sequential(receiver, data, close, on_exit, cache)
 		local inputs = type(data) == "table" and data or { data }
 		local function process_next(i, errormsg)
 			if errormsg then
@@ -214,7 +242,7 @@ return function(uv)
 			end
 			M.write(receiver, input, function(err)
 				process_next(i + 1, err)
-			end)
+			end, cache)
 		end
 		process_next(1)
 	end
