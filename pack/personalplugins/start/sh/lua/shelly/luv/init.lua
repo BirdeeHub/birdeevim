@@ -69,7 +69,7 @@ local function collect_context_chain(ctx, resolve)
 				if context then
 					local chain = collect_context_chain(context, resolve)
 					-- TODO: check if arg or input and put context in correct list,
-					-- which also requires you to figure out the syntax for that.
+					-- which also requires you to decide on the syntax for that.
 					-- Also, would making inputs and args lists be { value, ctx } be advantageous?
 					-- And only filling ctx for the indexed ones and giving both for args?
 					table.insert(ctx.inputs, 1, context)
