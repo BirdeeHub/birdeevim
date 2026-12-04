@@ -27,24 +27,67 @@ local SIG = {
 	-- STOP = 17,19,23
 }
 
-local function sorted_keys(t)
-	local keys = {}
-	for k in pairs(t) do
-		table.insert(keys, k)
-	end
-	table.sort(keys)
-	return keys
-end
-
 local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 local function collect_context_chain(ctx, resolve)
 	local nodes = {}
+	local last_cmd
+	local hanging_pipes = {}
+	local hanging_directives = {}
 	while ctx do
-		table.insert(nodes, 1, ctx)
+		local ntype = type(ctx.name)
+		if ntype == "userdata" then
+			if last_cmd then
+				table.insert(last_cmd.inputs, 1, ctx)
+			else
+				table.insert(hanging_pipes, 1, ctx)
+			end
+		elseif ntype == "string" then
+			if last_cmd then
+				table.insert(nodes, 1, last_cmd)
+				last_cmd = ctx
+				last_cmd.inputs = {}
+				last_cmd.directives = {}
+			else
+				last_cmd = ctx
+				last_cmd.outputs = hanging_pipes
+				last_cmd.inputs = {}
+				last_cmd.tail_directives = hanging_directives
+				last_cmd.directives = {}
+			end
+		elseif ntype == "table" then
+			if last_cmd then
+				if ctx.name[0] then
+					table.insert(last_cmd.inputs, 1, ctx)
+				else
+					table.insert(last_cmd.directives, 1, ctx)
+				end
+			else
+				if type(ctx.name[0]) == "userdata" then
+					table.insert(hanging_pipes, 1, ctx)
+				else
+					table.insert(hanging_directives, 1, ctx)
+				end
+			end
+		elseif ntype == "number" then
+			if last_cmd then
+				table.insert(last_cmd.directives, 1, ctx)
+			else
+				table.insert(hanging_directives, 1, ctx)
+			end
+		elseif ntype == "boolean" then
+			if last_cmd then
+				table.insert(last_cmd.directives, 1, ctx)
+			else
+				table.insert(hanging_directives, 1, ctx)
+			end
+		end
 		ctx = resolve(ctx.parent)
+	end
+	if last_cmd then
+		table.insert(nodes, 1, last_cmd)
 	end
 	return nodes
 end

@@ -247,5 +247,31 @@ return function(uv)
 		process_next(1)
 	end
 
+	--- uv.spawn will completely overwrite the environment
+	--- when we just want to modify the existing one, so
+	--- make sure to prepopulate it with the current env.
+	--- @param env? table<string,string|number>
+	--- @param clear_env? boolean
+	--- @return string[]?
+	function M.setup_env(env, clear_env)
+	  if not clear_env then
+		local function extend_tbl(t,n)
+		  for k, v in pairs(n) do
+			t[k] = v
+		  end
+		  return t
+		end
+		--- @type table<string,string|number>
+		env = extend_tbl(uv.os_environ(), env or {})
+	  end
+
+	  local renv = {} --- @type string[]
+	  for k, v in pairs(env or {}) do
+		renv[#renv + 1] = string.format('%s=%s', k, tostring(v))
+	  end
+
+	  return renv
+	end
+
 	return M
 end
