@@ -31,42 +31,45 @@ local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- directives define for the previous command
+-- they should be integer keys for fd,
+-- if no directive, pass only 1
+-- if true or not called then it says "pass this one", so [2] and no [1] means pass only 2, [1][2] means pass both (use same pipe for both)
+-- if called with false it says don't pass this pipe on.
+-- if called with an integer it says use this integer fd from the parent process, prevents it from being passed on too
+-- if called with a pipe it says use this pipe for this one, prevents it from being passed on though, if done on 1, 2 will be passed by default instead unless marked false
+-- pipes and tables with a [0] key are inputs, and define for the next command
+-- a hanging pipe index provided like an input at the end is the same as [1](thatpipe)
 local function collect_context_chain(ctx, resolve)
 	local nodes = {}
 	local last_cmd
-	local hanging_pipes = {}
-	local hanging_directives = {}
+	local hanging_pipes
+	local directives = {}
 	while ctx do
 		local ntype = type(ctx.name)
 		if ntype == "userdata" then
 			if last_cmd then
 				table.insert(last_cmd.inputs, 1, ctx)
 			else
+				hanging_pipes = hanging_pipes or {}
 				table.insert(hanging_pipes, 1, ctx)
 			end
 		elseif ntype == "string" then
 			if last_cmd then
-				if last_cmd.argins then
-					for _, v in ipairs(last_cmd.argins) do
-						table.insert(last_cmd.inputs, v)
-					end
-					last_cmd.argins = nil
-				end
 				table.insert(nodes, 1, last_cmd)
 				last_cmd = ctx
 				last_cmd.inputs = {}
-				last_cmd.directives = {}
+				last_cmd.directives = directives
+				directives = {}
 			else
 				last_cmd = ctx
 				last_cmd.outputs = hanging_pipes
 				hanging_pipes = nil
 				last_cmd.inputs = {}
-				last_cmd.tail_directives = hanging_directives
-				hanging_directives = nil
-				last_cmd.directives = {}
+				last_cmd.directives = directives
+				directives = {}
 			end
 			if ctx.args.n > 0 then
-				ctx.argins = {}
 				local arguments = {}
 				local argn = 0
 				for i = 1, ctx.args.n do
@@ -74,17 +77,21 @@ local function collect_context_chain(ctx, resolve)
 					local context = resolve(value)
 					if context then
 						local chain = collect_context_chain(context, resolve)
-						-- TODO: check if arg or input and put context in correct list,
-						-- which also requires you to decide on the syntax for that.
+						-- TODO: decide if you want to be able to do something like "$()"
+						-- If so, decide on syntax for that and where to store that option
+						-- check if arg or input and put context in correct list,
+						-- If not, it is basically just like calling wait and then
+						-- putting the result as the argument anyway, it is fine if we don't
+						--
 						-- Also, would making inputs and args lists be { value, ctx } be advantageous?
-						-- And only filling ctx for the indexed ones and giving both for args?
-						table.insert(ctx.argins, chain)
+						-- And only filling ctx for the indexed ones and giving both for args when relevant?
+						table.insert(ctx.inputs, chain)
 					else
 						local vtype = type(value)
 						if vtype == "userdata" then
-							table.insert(ctx.argins, value)
+							table.insert(ctx.inputs, value)
 						elseif vtype == "table" and value[0] then
-							table.insert(ctx.argins, value)
+							table.insert(ctx.inputs, value)
 						else
 							table.insert(arguments, value)
 							argn = argn + 1
@@ -94,58 +101,116 @@ local function collect_context_chain(ctx, resolve)
 				ctx.args = arguments
 				ctx.args.n = argn
 			end
-		elseif ntype == "table" then
-			if last_cmd then
-				if ctx.name[0] then
-					table.insert(last_cmd.inputs, 1, ctx)
-				else
-					table.insert(last_cmd.directives, 1, ctx)
-				end
-			else
-				if type(ctx.name[0]) == "userdata" then
-					table.insert(hanging_pipes, 1, ctx)
-				else
-					table.insert(hanging_directives, 1, ctx)
-				end
-			end
-		elseif ntype == "number" then
-			if last_cmd then
-				table.insert(last_cmd.directives, 1, ctx)
-			else
-				table.insert(hanging_directives, 1, ctx)
-			end
-		elseif ntype == "boolean" then
-			if last_cmd then
-				table.insert(last_cmd.directives, 1, ctx)
-			else
-				table.insert(hanging_directives, 1, ctx)
-			end
+		elseif ntype == "table" and last_cmd and ctx.name[0] then
+			table.insert(last_cmd.inputs, 1, ctx)
+		else
+			table.insert(directives, 1, ctx)
 		end
 		ctx = resolve(ctx.parent)
 	end
 	if last_cmd then
-		if last_cmd.argins then
-			for _, v in ipairs(last_cmd.argins) do
-				table.insert(last_cmd.inputs, v)
-			end
-			last_cmd.argins = nil
-		end
 		table.insert(nodes, 1, last_cmd)
 	end
-	return nodes
+	return nodes,
+		-- if any directives before the first command, return them too,
+		next(directives) and directives or nil,
+		--also if there was only pipes, return that, probably to throw an error.
+		hanging_pipes
 end
 
-local function collect_chain(value, resolve)
-	local ctx = resolve(value)
-	if not ctx then
-		return nil
-	end
-	return collect_context_chain(ctx, resolve)
+-- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
+local function call_chain(context_chain)
 end
 
 local function mkResolver(settings)
 	return function(self, resolve)
-		return collect_chain(self, resolve)
+		local ctx = resolve(self)
+		if not ctx then
+			return nil
+		end
+		local chain = collect_context_chain(ctx, resolve)
+		call_chain(chain)
+		-- return self because then you either poll or wait for the result
+		-- or maybe optionally grab the raw output and error pipes?
+		-- (Maybe with MITM listeners on them for caching purposes?)
+		return self
+	end
+end
+
+local function mkSpecialCallAction(settings, resolve)
+	local function mark(self, key, value)
+		local ctx = resolve(self)
+		ctx.cache[key] = value
+	end
+	local function append_mark(self, key, value)
+		local ctx = resolve(self)
+		local cache = ctx.cache
+		cache[key] = cache[key] or {}
+		table.insert(cache[key], value)
+	end
+	return function(SKIP, self, first, ...)
+		local ftype = type(first)
+		if ftype == "function" then -- on_exit
+			error("TODO: implement")
+		elseif ftype == "table" then -- env, additive unless clear_env
+			error("TODO: implement")
+		elseif first == "cache" then -- whether to cache and reuse stdout and stderr in a chain for the next command or reading via one of the below commands
+			local argn = select("#", ...)
+			local MT = getmetatable(self)
+			local opts = MT.opts or {}
+			if argn == 0 then
+				opts.to_cache = opts.to_cache or {}
+				opts.to_cache[1] = true
+				opts.to_cache[2] = true
+			elseif argn > 0 then
+				for i = 1, argn do
+					local v = select(i, ...)
+					if type(v) == "number" then
+						opts.to_cache[v] = true
+					end
+				end
+			end
+			MT.opts = opts
+		elseif first == "clear_env" then
+			error("TODO: implement")
+		elseif first == "detach" then
+			error("TODO: implement")
+		elseif first == "deref" then
+			error("TODO: implement")
+		elseif first == "windows" then -- hide verbatim hide_console hide_gui
+			error("TODO: implement")
+		elseif first == "cd" then
+			error("TODO: implement")
+		elseif first == "uid" then
+			error("TODO: implement")
+		elseif first == "gid" then
+			error("TODO: implement")
+		elseif first == "run" then
+			-- NOTE: I think all the ones above here are simply setting metatable opts on self?
+			-- but the ones below might have to resolve and do something with context?
+			return self[nil]
+		elseif first == "clear" then -- clear any cached results, both any final ones placed on the object's metafield, and internal ones, for this object
+			error("TODO: implement")
+		elseif first == "kill" then -- kill to process handle, with optional signal argument
+			error("TODO: implement")
+		elseif first == "poll" then -- resolves if unresolved and checks if internal state says done and has the output. might return something, might just return a bool
+			error("TODO: implement")
+		elseif first == "stdout" then -- resolves and passes raw output pipe without waiting
+			error("TODO: implement")
+		elseif first == "stderr" then -- raw error pipe without waiting
+			error("TODO: implement")
+		elseif first == "wait" then -- resolve if unresolved and wait for internal state to say done, might return some kind of result table thing.
+			error("TODO: implement")
+		elseif first == "output" then -- output as string, implies wait
+			error("TODO: implement")
+		elseif first == "error" then -- error as string, implies wait
+			error("TODO: implement")
+		elseif first == "code" then -- exitcode, implies wait
+			error("TODO: implement")
+		elseif first == "signal" then -- exit signal, implies wait
+			error("TODO: implement")
+		end
+		return self
 	end
 end
 
@@ -165,22 +230,6 @@ local function mkOptionPasser(settings, resolve)
 		-- we use the message table to store the result when uv.spawn callback returns it
 		-- and check it for polling and waiting
 		return { opts = opts }, {}
-	end
-end
-
-local function mkSpecialCallAction(settings, resolve)
-	local function mark(self, key, value)
-		local ctx = resolve(self)
-		ctx.cache[key] = value
-	end
-	local function append_mark(self, key, value)
-		local ctx = resolve(self)
-		local cache = ctx.cache
-		cache[key] = cache[key] or {}
-		table.insert(cache[key], value)
-	end
-	return function(SKIP, self, value)
-		return self
 	end
 end
 
