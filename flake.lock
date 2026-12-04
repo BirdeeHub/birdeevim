@@ -457,11 +457,11 @@
     "plugins-shelly": {
       "flake": false,
       "locked": {
-        "lastModified": 1795976193,
-        "narHash": "sha256-qIlsVIh5dIEnG91/PYFuqr8sDzk7CRcjFpxMFuupXFM=",
+        "lastModified": 1796343790,
+        "narHash": "sha256-DpIbuyeqUG4vF93o92Fsfn9ZNHLG0NSp3Feoyu+fgTo=",
         "owner": "BirdeeHub",
         "repo": "shelly",
-        "rev": "a7debf317fa75721b6b8e8a58fe80b4c6875e6c6",
+        "rev": "5b6ab5f33bf2018f85c1bfcec8ace0cca97d617a",
         "type": "github"
       },
       "original": {

@@ -53,9 +53,18 @@ local function collect_context_chain(ctx, resolve)
 			else
 				last_cmd = ctx
 				last_cmd.outputs = hanging_pipes
+				hanging_pipes = nil
 				last_cmd.inputs = {}
 				last_cmd.tail_directives = hanging_directives
+				hanging_directives = nil
 				last_cmd.directives = {}
+			end
+			for i = 1, ctx.args.n or 0 do
+				local value = ctx.args[i]
+				local context = resolve(value)
+				if context then
+					ctx.args[i] = context
+				end
 			end
 		elseif ntype == "table" then
 			if last_cmd then
