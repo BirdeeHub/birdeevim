@@ -46,6 +46,12 @@ local function collect_context_chain(ctx, resolve)
 			end
 		elseif ntype == "string" then
 			if last_cmd then
+				if last_cmd.argins then
+					for _, v in ipairs(last_cmd.argins) do
+						table.insert(last_cmd.inputs, v)
+					end
+					last_cmd.argins = nil
+				end
 				table.insert(nodes, 1, last_cmd)
 				last_cmd = ctx
 				last_cmd.inputs = {}
@@ -59,28 +65,34 @@ local function collect_context_chain(ctx, resolve)
 				hanging_directives = nil
 				last_cmd.directives = {}
 			end
-			-- NOTE: this args thing is wrong actually. This would put the inputs in the args list before the
-			-- ones from the indexing before the command.
-			-- To fix, maybe have arg inputs and regular inputs lists, and fix them when the next command or at the end?
-			for i = 1, ctx.args.n or 0 do
-				local value = ctx.args[i]
-				local args = {}
-				local context = resolve(value)
-				if context then
-					local chain = collect_context_chain(context, resolve)
-					-- TODO: check if arg or input and put context in correct list,
-					-- which also requires you to decide on the syntax for that.
-					-- Also, would making inputs and args lists be { value, ctx } be advantageous?
-					-- And only filling ctx for the indexed ones and giving both for args?
-					table.insert(ctx.inputs, 1, context)
-				else
-					local vtype = type(value)
-					if vtype == "userdata" then
-						table.insert(args, value)
-					elseif vtype == "table" and value[0] then
-						table.insert(ctx.inputs, value)
+			if ctx.args.n > 0 then
+				ctx.argins = {}
+				local arguments = {}
+				local argn = 0
+				for i = 1, ctx.args.n do
+					local value = ctx.args[i]
+					local context = resolve(value)
+					if context then
+						local chain = collect_context_chain(context, resolve)
+						-- TODO: check if arg or input and put context in correct list,
+						-- which also requires you to decide on the syntax for that.
+						-- Also, would making inputs and args lists be { value, ctx } be advantageous?
+						-- And only filling ctx for the indexed ones and giving both for args?
+						table.insert(ctx.argins, chain)
+					else
+						local vtype = type(value)
+						if vtype == "userdata" then
+							table.insert(ctx.argins, value)
+						elseif vtype == "table" and value[0] then
+							table.insert(ctx.argins, value)
+						else
+							table.insert(arguments, value)
+							argn = argn + 1
+						end
 					end
 				end
+				ctx.args = arguments
+				ctx.args.n = argn
 			end
 		elseif ntype == "table" then
 			if last_cmd then
@@ -112,6 +124,12 @@ local function collect_context_chain(ctx, resolve)
 		ctx = resolve(ctx.parent)
 	end
 	if last_cmd then
+		if last_cmd.argins then
+			for _, v in ipairs(last_cmd.argins) do
+				table.insert(last_cmd.inputs, v)
+			end
+			last_cmd.argins = nil
+		end
 		table.insert(nodes, 1, last_cmd)
 	end
 	return nodes
