@@ -202,7 +202,7 @@ local function mkSpecialCallAction(settings, resolve)
 			error("TODO: implement")
 		elseif first == "wait" then -- resolve if unresolved and wait for internal state to say done, might return some kind of result table thing.
 			error("TODO: implement")
-		elseif first == "output" then -- output as string, implies wait
+		elseif first == "output" then -- output as string, implies wait, tostring should do this and trim
 			error("TODO: implement")
 		elseif first == "error" then -- error as string, implies wait
 			error("TODO: implement")
