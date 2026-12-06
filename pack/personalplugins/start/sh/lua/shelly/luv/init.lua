@@ -153,7 +153,7 @@ local function mkSpecialCallAction(settings, resolve)
 		local ftype = type(first)
 		if ftype == "function" then -- on_exit
 			error("TODO: implement")
-		elseif ftype == "table" then -- env, additive unless clear_env
+		elseif ftype == "table" then -- env, shallow copy into opts.env
 			error("TODO: implement")
 		elseif first == "cache" then -- whether to cache and reuse stdout and stderr in a chain for the next command or reading via one of the below commands
 			local argn = select("#", ...)
@@ -172,19 +172,19 @@ local function mkSpecialCallAction(settings, resolve)
 				end
 			end
 			MT.opts = opts
-		elseif first == "clear_env" then
+		elseif first == "clean_env" then -- don't inherit the env from process for this process
 			error("TODO: implement")
-		elseif first == "detach" then
+		elseif first == "detach" then -- sets detached for spawn
 			error("TODO: implement")
-		elseif first == "deref" then
+		elseif first == "deref" then -- derefs this process handle, requires detach
 			error("TODO: implement")
 		elseif first == "windows" then -- hide verbatim hide_console hide_gui
 			error("TODO: implement")
-		elseif first == "cd" then
+		elseif first == "cwd" then -- sets cwd for current
 			error("TODO: implement")
-		elseif first == "uid" then
+		elseif first == "uid" then -- sets uid for current
 			error("TODO: implement")
-		elseif first == "gid" then
+		elseif first == "gid" then -- sets gid for current
 			error("TODO: implement")
 		elseif first == "run" then
 			-- NOTE: I think all the ones above here are simply setting metatable opts on self?
