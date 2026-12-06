@@ -42,7 +42,7 @@ end
 -- [0](something) is not attached to the previous one but the next one.
 -- [pipe] is also the same as [0](pipe), except a hanging [pipe] at the end is the same as [1](thatpipe)
 -- [command] is also the same as [0](command)
--- command args accept only strings, inputs and outputs are all handled via indexing
+-- command args accept only strings, calls tostring on them, inputs and outputs are all handled via indexing
 local function collect_context_chain(ctx, resolve)
 	local nodes = {}
 	local last_cmd
