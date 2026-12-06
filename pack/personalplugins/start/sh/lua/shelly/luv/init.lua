@@ -31,12 +31,13 @@ local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- for indexed items other than commands:
 -- directives define for the previous command
 -- they should be integer keys for fd,
 -- if no directive, pass only 1
 -- if true or not called then it says "pass this one", so [2] and no [1] means pass only 2, [1][2] means pass both (use same pipe for both)
 -- if called with false it says don't pass this pipe on.
--- if called with an integer it says use this integer fd from the parent process, prevents it from being passed on too
+-- if called with an integer it says use this integer fd from the parent process, prevents it from being passed on though, if done on 1, 2 will be passed by default instead unless marked false
 -- if called with a pipe it says use this pipe for this one, prevents it from being passed on though, if done on 1, 2 will be passed by default instead unless marked false
 -- pipes and tables with a [0] key are inputs, and define for the next command
 -- a hanging pipe index provided like an input at the end is the same as [1](thatpipe)
