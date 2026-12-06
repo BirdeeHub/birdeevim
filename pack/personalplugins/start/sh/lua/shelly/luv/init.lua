@@ -107,7 +107,10 @@ local function mkResolver(settings)
 		if not ctx then
 			return nil
 		end
-		local chain = collect_context_chain(ctx, resolve)
+		local chain, directives, pipes = collect_context_chain(ctx, resolve)
+		if directives or pipes then
+			error("INVALID SYNTAX! TODO: Better error")
+		end
 		call_chain(chain)
 		-- return self because then you either poll or wait for the result
 		-- or maybe optionally grab the raw output and error pipes?
