@@ -227,9 +227,7 @@ local function mkOptionPasser(settings, resolve)
 		for k, v in pairs(parent_opts.env or {}) do
 			opts.env[k] = v
 		end
-		-- we use the message table to store the result when uv.spawn callback returns it
-		-- and check it for polling and waiting
-		return { opts = opts }, {}
+		return { opts = opts }
 	end
 end
 
