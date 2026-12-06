@@ -39,8 +39,10 @@ end
 -- if called with false it says don't pass this pipe on.
 -- if called with an integer it says use this integer fd from the parent process, prevents it from being passed on though, if done on 1, 2 will be passed by default instead unless marked false
 -- if called with a pipe it says use this pipe for this one, prevents it from being passed on though, if done on 1, 2 will be passed by default instead unless marked false
--- pipes and tables with a [0] key are inputs, and define for the next command
--- a hanging pipe index provided like an input at the end is the same as [1](thatpipe)
+-- [0](something) is not attached to the previous one but the next one.
+-- [pipe] is also the same as [0](pipe), except a hanging [pipe] at the end is the same as [1](thatpipe)
+-- [command] is also the same as [0](command)
+-- command args accept only strings, inputs and outputs are all handled via indexing
 local function collect_context_chain(ctx, resolve)
 	local nodes = {}
 	local last_cmd
@@ -70,39 +72,15 @@ local function collect_context_chain(ctx, resolve)
 				last_cmd.directives = directives
 				directives = {}
 			end
-			if ctx.args.n > 0 then
-				local arguments = {}
-				local argn = 0
-				for i = 1, ctx.args.n do
-					local value = ctx.args[i]
-					local context = resolve(value)
-					if context then
-						local chain = collect_context_chain(context, resolve)
-						-- TODO: decide if you want to be able to do something like "$()"
-						-- If so, decide on syntax for that and where to store that option
-						-- check if arg or input and put context in correct list,
-						-- If not, it is basically just like calling wait and then
-						-- putting the result as the argument anyway, it is fine if we don't
-						--
-						-- Also, would making inputs and args lists be { value, ctx } be advantageous?
-						-- And only filling ctx for the indexed ones and giving both for args when relevant?
-						table.insert(ctx.inputs, chain)
-					else
-						local vtype = type(value)
-						if vtype == "userdata" then
-							table.insert(ctx.inputs, value)
-						elseif vtype == "table" and value[0] then
-							table.insert(ctx.inputs, value)
-						else
-							table.insert(arguments, value)
-							argn = argn + 1
-						end
-					end
-				end
-				ctx.args = arguments
-				ctx.args.n = argn
+		elseif ntype == "table" and last_cmd then
+			local context = resolve(ctx.name)
+			if context then
+				ctx.name = collect_context_chain(context, resolve)
+				table.insert(last_cmd.inputs, 1, ctx)
+			else
+				table.insert(directives, 1, ctx)
 			end
-		elseif ntype == "table" and last_cmd and ctx.name[0] then
+		elseif ntype == "number" and last_cmd and ctx.name == 0 then
 			table.insert(last_cmd.inputs, 1, ctx)
 		else
 			table.insert(directives, 1, ctx)
