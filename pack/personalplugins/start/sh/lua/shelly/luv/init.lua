@@ -111,7 +111,10 @@ local function mkResolver(settings)
 		if directives or pipes then
 			error("INVALID SYNTAX! TODO: Better error")
 		end
-		call_chain(chain)
+		local err = call_chain(chain)
+		if err then
+			error(err)
+		end
 		-- return self because then you either poll or wait for the result
 		-- or maybe optionally grab the raw output and error pipes?
 		-- (Maybe with MITM listeners on them for caching purposes?)
