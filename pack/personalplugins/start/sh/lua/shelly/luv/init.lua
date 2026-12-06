@@ -39,6 +39,7 @@ end
 -- if called with false it says don't pass this pipe on.
 -- if called with an integer it says use this integer fd from the parent process, prevents it from being passed on though, if done on 1, 2 will be passed by default instead unless marked false
 -- if called with a pipe it says use this pipe for this one, prevents it from being passed on though, if done on 1, 2 will be passed by default instead unless marked false
+-- function directives should end up as on_exit, allows multiple
 -- [0](something) is not attached to the previous one but the next one.
 -- [pipe] is also the same as [0](pipe), except a hanging [pipe] at the end is the same as [1](thatpipe)
 -- [command] is also the same as [0](command)
@@ -101,8 +102,10 @@ end
 
 -- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
 -- if cache, should use the cached write and store in ctx.cache.outputs[fdnum]
--- function type directives should be assumed to be additional on_exit hooks like the function special call
--- table type directives should be assumed to be like the env special call
+-- validate the directives.
+-- Also, not all directives are valid as pre_directives,
+-- and [0] appears in the inputs list not directives
+-- so we should figure out what to accept if any at all
 local function call_chain(context_chain, pre_directives)
 end
 
@@ -137,7 +140,8 @@ local function mkSpecialCallAction(settings, resolve)
 	end
 	return function(SKIP, self, first, ...)
 		local ftype = type(first)
-		if ftype == "function" then -- add an on_exit for this command, can be called multiple times
+		-- this one should be a function that receives self to set options on, and if it returns nil it returns self, otherwise it returns whatever it returns
+		if ftype == "function" then
 			error("TODO: implement")
 		elseif ftype == "table" then -- env, shallow copy into opts.env
 			error("TODO: implement")
@@ -158,6 +162,8 @@ local function mkSpecialCallAction(settings, resolve)
 				end
 			end
 			MT.opts = opts
+		elseif first == "on_exit" then -- takes 1 arg, same as the function type directive
+			error("TODO: implement")
 		elseif first == "clean_env" then -- don't inherit the env from process for this process
 			error("TODO: implement")
 		elseif first == "detach" then -- sets detached for spawn
