@@ -38,7 +38,7 @@ end
 -- if true or not called then it says "pass this one", so [2] and no [1] means pass only 2, [1][2] means pass both (use same pipe for both)
 -- if called with false it says don't pass this pipe on.
 -- if called with an integer it says use this integer fd from the parent process, maybe prevents it from being passed on though, if so, if done on 1, 2 will be passed by default instead unless marked false
--- if called with a pipe it says use this pipe for this one, maybe prevents it from being passed on though, if so, if done on 1, 2 will be passed by default instead unless marked false
+-- if called with a pipe it says use this pipe for this one, maybe prevents it from being passed on though, if so, if done on 1, 2 will be passed by default instead unless marked false, could maybe have a second arg telling it whether to tee to it or just use it and not pass it on?
 -- function directives should end up as on_exit, allows multiple
 -- [0](something) is not attached to the previous one but the next one.
 -- [pipe] is also the same as [0](pipe), except a hanging [pipe] at the end is the same as [1](thatpipe)
