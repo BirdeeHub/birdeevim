@@ -75,7 +75,8 @@ local function collect_context_chain(ctx, resolve)
 		elseif ntype == "table" and last_cmd then
 			local context = resolve(ctx.name)
 			if context then
-				ctx.name = collect_context_chain(context, resolve)
+				-- ctx ends up with the normal fields plus inputs, directives, and maybe outputs, and these
+				ctx.collected_context, ctx.predirectives, ctx.pipes = collect_context_chain(context, resolve)
 				table.insert(last_cmd.inputs, 1, ctx)
 			else
 				table.insert(directives, 1, ctx)
@@ -93,12 +94,16 @@ local function collect_context_chain(ctx, resolve)
 	return nodes,
 		-- if any directives before the first command, return them too,
 		next(directives) and directives or nil,
-		--also if there was only pipes, return that, probably to throw an error.
+		--also if there was only pipes, return that, if it was a child, just use them as inputs.
+		-- if it was the outer one, then thats an error
 		hanging_pipes
 end
 
 -- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
-local function call_chain(context_chain)
+-- if cache, should use the cached write and store in ctx.cache.outputs[fdnum]
+-- function type directives should be assumed to be additional on_exit hooks like the function special call
+-- table type directives should be assumed to be like the env special call
+local function call_chain(context_chain, pre_directives)
 end
 
 local function mkResolver(settings)
@@ -108,13 +113,10 @@ local function mkResolver(settings)
 			return nil
 		end
 		local chain, directives, pipes = collect_context_chain(ctx, resolve)
-		if directives or pipes then
-			error("INVALID SYNTAX! TODO: Better error")
+		if pipes then
+			error("INVALID SYNTAX! Chain containing only userdata pipes was provided!")
 		end
-		local err = call_chain(chain)
-		if err then
-			error(err)
-		end
+		call_chain(chain, directives)
 		-- return self because then you either poll or wait for the result
 		-- or maybe optionally grab the raw output and error pipes?
 		-- (Maybe with MITM listeners on them for caching purposes?)
@@ -135,7 +137,7 @@ local function mkSpecialCallAction(settings, resolve)
 	end
 	return function(SKIP, self, first, ...)
 		local ftype = type(first)
-		if ftype == "function" then -- on_exit
+		if ftype == "function" then -- add an on_exit for this command, can be called multiple times
 			error("TODO: implement")
 		elseif ftype == "table" then -- env, shallow copy into opts.env
 			error("TODO: implement")
