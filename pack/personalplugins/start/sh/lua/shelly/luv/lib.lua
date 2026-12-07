@@ -211,6 +211,81 @@ return function(uv)
 		end
 	end
 
+	function M.tee(on_exit, cache, input, out, ...)
+		local call_exit = on_exit and on_exit or function() end
+		local finished = false
+		local reading_done = false
+		local pending = 0
+		local saved_err
+		local outn = select("#", ...) + 1
+		local outs = { out, ... }
+
+		local function finish(err)
+			if finished then
+				return
+			end
+			finished = true
+			input:read_stop()
+			M.close_handle(input)
+			call_exit(err)
+		end
+
+		local function check_done()
+			if reading_done and pending == 0 then
+				finish(saved_err)
+			end
+		end
+
+		local ok, err = input:read_start(function(read_err, chunk)
+			if finished or reading_done then
+				return
+			end
+
+			if chunk then
+
+				if cache then
+					table.insert(cache, chunk)
+				end
+				for i = 1, outn do
+					local o = outs[i]
+					if o then
+						pending = pending + 1
+						local success, write_err = o:write(chunk, function(e)
+							pending = pending - 1
+							if e then
+								if e and not saved_err then
+									saved_err = e
+									outs[i] = nil
+								end
+								check_done()
+							else
+								check_done()
+							end
+						end)
+						if not success then
+							pending = pending - 1
+							if not saved_err then
+								saved_err = write_err
+								outs[i] = nil
+							end
+							check_done()
+						end
+					end
+				end
+			else
+				reading_done = true
+				saved_err = read_err ~= "EOF" and read_err or saved_err or nil
+				check_done()
+			end
+		end)
+
+		if not ok then
+			reading_done = true
+			saved_err = err
+			check_done()
+		end
+	end
+
 	--- @param receiver uv.uv_stream_t
 	--- @param data (string[]|string|fun()|uv.uv_stream_t)[]
 	--- @param close boolean?
