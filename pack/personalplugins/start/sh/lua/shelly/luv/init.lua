@@ -68,7 +68,7 @@ local function collect_context_chain(ctx, resolve)
 				last_cmd = ctx
 				last_cmd.outputs = hanging_pipes
 				hanging_pipes = nil
-				last_cmd.env_directives = hanging_env_directives
+				last_cmd.end_env_directives = hanging_env_directives
 				hanging_env_directives = nil
 			end
 			last_cmd.inputs = {}
