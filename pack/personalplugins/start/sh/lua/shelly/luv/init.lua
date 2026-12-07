@@ -44,7 +44,7 @@ end
 -- [pipe] is also the same as [0](pipe), except a hanging [pipe] at the end is the same as [1](thatpipe)
 -- [command] is also the same as [0](command)
 -- command args accept only strings, calls tostring on them, inputs and outputs are all handled via indexing
--- table directives which are not commands should be env tables, and should apply to the next command like inputs (currently they are treated like other directives)
+-- table directives which are not commands should be env tables, and should apply to the next command like inputs
 local function collect_context_chain(ctx, resolve)
 	local nodes = {}
 	local last_cmd
