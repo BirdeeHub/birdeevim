@@ -3,10 +3,10 @@
 require('birdee').openLibs()
 package.add_dir("./lua")
 local sh = require('shelly').luv()
-print(inspect(sh.seq(1, 10)[sh.seq(1, 10)].wc "-l" "run"))
-print(inspect(sh.seq(1, 10)[2][sh.seq(1, 10)].wc "-l" "run"))
-print(inspect(sh.seq(1, 10)[1][2][sh.seq(1, 10)].wc "-l" "run")) -- same as above? different?
-print(inspect(sh.seq(1, 10)[1](false)[2][sh.seq(1, 10)].wc "-l" "run")) -- like, should we require 1 be excluded or does including any directive mean to include only those
+print(inspect(sh.seq(1, 10)[sh.seq(1, 10)].wc "-l" "run")) -- default includes 1
+print(inspect(sh.seq(1, 10)[2][sh.seq(1, 10)].wc "-l" "run")) -- include only 2
+print(inspect(sh.seq(1, 10)[1](false)[2][sh.seq(1, 10)].wc "-l" "run")) -- This one is the same as above
+print(inspect(sh.seq(1, 10)[1][2][sh.seq(1, 10)].wc "-l" "run")) -- This one means include both
 
 print(inspect(sh[uv.new_pipe()].seq(1, 10)[sh.seq(1, 10)].wc "-l" [uv.new_pipe()]"run"))
 print(inspect(sh[0]"my stdin string".seq(1, 10)[sh.seq(1, 10)].wc "-l" [uv.new_pipe()]"run"))
