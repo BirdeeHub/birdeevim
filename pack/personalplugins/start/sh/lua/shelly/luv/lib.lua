@@ -211,6 +211,11 @@ return function(uv)
 		end
 	end
 
+	--- @param on_exit fun(err?)?
+	--- @param cache string[]?
+	--- @param input uv.uv_stream_t
+	--- @param out uv.uv_stream_t
+	--- @vararg uv.uv_stream_t mirrors
 	function M.tee(on_exit, cache, input, out, ...)
 		local call_exit = on_exit and on_exit or function() end
 		local finished = false
