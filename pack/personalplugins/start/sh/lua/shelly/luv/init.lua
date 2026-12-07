@@ -50,6 +50,7 @@ local function collect_context_chain(ctx, resolve)
 	local last_cmd
 	local hanging_pipes
 	local directives = {}
+	local hanging_env_directives
 	while ctx do
 		local ntype = type(ctx.name)
 		if ntype == "userdata" then
@@ -63,25 +64,29 @@ local function collect_context_chain(ctx, resolve)
 			if last_cmd then
 				table.insert(nodes, 1, last_cmd)
 				last_cmd = ctx
-				last_cmd.inputs = {}
-				last_cmd.directives = directives
-				directives = {}
 			else
 				last_cmd = ctx
 				last_cmd.outputs = hanging_pipes
 				hanging_pipes = nil
-				last_cmd.inputs = {}
-				last_cmd.directives = directives
-				directives = {}
+				last_cmd.env_directives = hanging_env_directives
+				hanging_env_directives = nil
 			end
+			last_cmd.inputs = {}
+			last_cmd.env_directives = {}
+			last_cmd.directives = directives
+			directives = {}
 		elseif ntype == "table" and last_cmd then
 			local context = resolve(ctx.name)
 			if context then
 				-- ctx ends up with the normal fields plus inputs, directives, and maybe outputs, and these
-				ctx.collected_context, ctx.predirectives, ctx.pipes = collect_context_chain(context, resolve)
+				local ed
+				ctx.collected_context, ctx.predirectives, ctx.pipes, ed = collect_context_chain(context, resolve)
+				for i, v in ipairs(ed or {}) do
+					table.insert(last_cmd.env_directives, i, v)
+				end
 				table.insert(last_cmd.inputs, 1, ctx)
 			else
-				table.insert(directives, 1, ctx)
+				table.insert(last_cmd.env_directives, 1, ctx)
 			end
 		elseif ntype == "number" and last_cmd and ctx.name == 0 then
 			table.insert(last_cmd.inputs, 1, ctx)
@@ -98,7 +103,8 @@ local function collect_context_chain(ctx, resolve)
 		next(directives) and directives or nil,
 		--also if there was only pipes, return that, if it was a child, just use them as inputs.
 		-- if it was the outer one, then thats an error
-		hanging_pipes
+		hanging_pipes,
+		hanging_env_directives
 end
 
 -- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
@@ -116,9 +122,9 @@ local function mkResolver(settings)
 		if not ctx then
 			return nil
 		end
-		local chain, directives, pipes = collect_context_chain(ctx, resolve)
-		if pipes then
-			error("INVALID SYNTAX! Chain containing only userdata pipes was provided!")
+		local chain, directives, pipes, env = collect_context_chain(ctx, resolve)
+		if pipes or env then
+			error("INVALID SYNTAX! Chain containing only userdata pipes or env directives was provided!")
 		end
 		call_chain(chain, directives)
 		-- return self because then you either poll or wait for the result
