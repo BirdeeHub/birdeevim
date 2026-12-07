@@ -130,7 +130,9 @@ local function mkResolver(settings)
 		-- return self because then you either poll or wait for the result
 		-- or maybe optionally grab the raw output and error pipes?
 		-- (Maybe with MITM listeners on them for caching purposes?)
-		return self
+		-- NOTE: for debug purposes, until this actually runs something, it returns the chain
+		-- once it runs something, then it needs to return self
+		return chain
 	end
 end
 
