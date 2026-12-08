@@ -81,11 +81,25 @@ local function collect_context_chain(ctx, resolve)
 				if context then
 					-- ctx ends up with the normal fields plus inputs, directives, and maybe outputs, and these
 					local ed
-					ctx.collected_context, ctx.predirectives, ctx.pipes, ed = collect_context_chain(context, resolve)
-					for i, v in ipairs(ed or {}) do
-						table.insert(last_cmd.env_directives, i, v)
+					local pipes
+					local predirectives
+					ctx.collected_context, predirectives, pipes, ed = collect_context_chain(context, resolve)
+					if predirectives then
+						-- TODO: better error message
+						error("INVALID SYNTAX! Chain containing invalid directives before the first command was provided!")
 					end
-					table.insert(last_cmd.inputs, 1, ctx)
+					-- ed and pipes are provided only if the chain contained no commands
+					if ed then
+						for i, v in ipairs(ed or {}) do
+							table.insert(last_cmd.env_directives, i, v)
+						end
+					elseif pipes then
+						for i, v in ipairs(pipes or {}) do
+							table.insert(last_cmd.inputs, i, v)
+						end
+					else -- it is a command to run and hook up
+						table.insert(last_cmd.inputs, 1, ctx)
+					end
 				else
 					table.insert(last_cmd.env_directives, 1, ctx)
 				end
@@ -114,10 +128,7 @@ end
 
 -- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
 -- if cache, should use the cached write and store in ctx.cache.outputs[fdnum]
--- validate the directives.
--- Also, not all directives are valid as pre_directives,
--- and [0] appears in the inputs list not directives
--- so we should figure out what to accept if any at all
+-- validate and follow the directives.
 local function call_chain(context_chain, pre_directives)
 end
 
@@ -128,8 +139,9 @@ local function mkResolver(settings)
 			return nil
 		end
 		local chain, directives, pipes, env = collect_context_chain(ctx, resolve)
-		if pipes or env then
-			error("INVALID SYNTAX! Chain containing only userdata pipes or env directives was provided!")
+		if pipes or env or directives then
+			-- TODO: better error message
+			error("INVALID SYNTAX! Chain containing only userdata pipes or env directives or containing invalid directives before the first command was provided!")
 		end
 		call_chain(chain, directives)
 		-- return self because then you either poll or wait for the result
