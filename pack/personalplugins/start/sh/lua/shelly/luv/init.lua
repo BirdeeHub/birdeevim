@@ -75,18 +75,22 @@ local function collect_context_chain(ctx, resolve)
 			last_cmd.env_directives = {}
 			last_cmd.directives = directives
 			directives = {}
-		elseif ntype == "table" and last_cmd then
-			local context = resolve(ctx.name)
-			if context then
-				-- ctx ends up with the normal fields plus inputs, directives, and maybe outputs, and these
-				local ed
-				ctx.collected_context, ctx.predirectives, ctx.pipes, ed = collect_context_chain(context, resolve)
-				for i, v in ipairs(ed or {}) do
-					table.insert(last_cmd.env_directives, i, v)
+		elseif ntype == "table" then
+			if last_cmd then
+				local context = resolve(ctx.name)
+				if context then
+					-- ctx ends up with the normal fields plus inputs, directives, and maybe outputs, and these
+					local ed
+					ctx.collected_context, ctx.predirectives, ctx.pipes, ed = collect_context_chain(context, resolve)
+					for i, v in ipairs(ed or {}) do
+						table.insert(last_cmd.env_directives, i, v)
+					end
+					table.insert(last_cmd.inputs, 1, ctx)
+				else
+					table.insert(last_cmd.env_directives, 1, ctx)
 				end
-				table.insert(last_cmd.inputs, 1, ctx)
 			else
-				table.insert(last_cmd.env_directives, 1, ctx)
+				table.insert(hanging_env_directives, 1, ctx)
 			end
 		elseif ntype == "number" and last_cmd and ctx.name == 0 then
 			table.insert(last_cmd.inputs, 1, ctx)
