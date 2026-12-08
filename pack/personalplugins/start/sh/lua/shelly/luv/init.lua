@@ -108,6 +108,7 @@ local function collect_context_chain(ctx, resolve)
 		--also if there was only pipes, return that, if it was a child, just use them as inputs.
 		-- if it was the outer one, then thats an error
 		hanging_pipes,
+		-- same for env directives
 		hanging_env_directives
 end
 
