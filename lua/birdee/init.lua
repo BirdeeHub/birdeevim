@@ -1,15 +1,17 @@
 local MP = ...
 do
+  local isNix = vim.g.nix_info_plugin_name ~= nil
   local ok
   ok, _G.nixInfo = pcall(require, vim.g.nix_info_plugin_name)
   if not ok then
+    vim.g.nix_info_plugin_name = "nix-info"
     package.loaded[vim.g.nix_info_plugin_name] = setmetatable({}, {
       __call = function (_, default) return default end
     })
     _G.nixInfo = require(vim.g.nix_info_plugin_name)
     -- TODO: for non-nix compat, vim.pack.add in another file and require here.
   end
-  nixInfo.isNix = vim.g.nix_info_plugin_name ~= nil
+  nixInfo.isNix = isNix
   nixInfo.utils = require(MP:relpath 'utils')
   nixInfo.icons = require(MP:relpath 'icons')
   ---@type lzextras | lze
