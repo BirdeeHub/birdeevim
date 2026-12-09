@@ -108,6 +108,7 @@ local function collect_context_chain(ctx, resolve)
 					table.insert(last_cmd.env_directives, 1, ctx)
 				end
 			else
+				hanging_env_directives = hanging_env_directives or {}
 				table.insert(hanging_env_directives, 1, ctx)
 			end
 		elseif ntype == "number" and last_cmd and ctx.name == 0 then
@@ -178,11 +179,11 @@ local function mkSpecialCallAction(settings, resolve)
 			local argn = select("#", ...)
 			local MT = getmetatable(self)
 			local opts = MT.opts or {}
+			opts.to_cache = opts.to_cache or {}
 			if argn == 0 then
-				opts.to_cache = opts.to_cache or {}
 				opts.to_cache[1] = true
 				opts.to_cache[2] = true
-			elseif argn > 0 then
+			else
 				for i = 1, argn do
 					local v = select(i, ...)
 					if type(v) == "number" then
@@ -192,11 +193,14 @@ local function mkSpecialCallAction(settings, resolve)
 			end
 			MT.opts = opts
 		elseif first == "on_exit" then -- takes 1 arg, same as the function type directive
-			local MT = getmetatable(self)
-			local exits = (MT.opts or {}).on_exit_hooks or {}
-			table.insert(exits, first)
-			MT.opts = MT.opts or {}
-			MT.opts.on_exit_hooks = exits
+			local fn = ({ ... })[1]
+			if type(fn) == "function" then
+				local MT = getmetatable(self)
+				local exits = (MT.opts or {}).on_exit_hooks or {}
+				table.insert(exits, fn)
+				MT.opts = MT.opts or {}
+				MT.opts.on_exit_hooks = exits
+			end
 		elseif first == "clean_env" then -- don't inherit the env from process for this process
 			local MT = getmetatable(self)
 			MT.opts = MT.opts or {}
@@ -275,7 +279,8 @@ local function mkOptionPasser(settings, resolve)
 		local parent_opts = parent_meta.opts or {}
 		local opts = {}
 		for k, v in pairs(parent_opts) do
-			if k ~= "env" then
+			-- runtime-only state for a single command stays on that command
+			if k ~= "env" and k ~= "to_cache" and k ~= "on_exit_hooks" and k ~= "result" then
 				opts[k] = v
 			end
 		end
