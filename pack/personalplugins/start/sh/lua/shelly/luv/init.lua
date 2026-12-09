@@ -15,6 +15,10 @@ end
 local MP = ...
 local base = (MP or "shelly.luv"):gsub("%.init$", "") .. "."
 local lib = require(base .. "lib")(uv)
+local unpack_ = unpack or table.unpack
+local function pack(...)
+	return { n = select("#", ...), ... }
+end
 
 local MAX_TIMEOUT = 2 ^ 31 - 1
 
@@ -129,7 +133,7 @@ end
 -- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
 -- if cache, should use the cached write and store in ctx.cache.outputs[fdnum]
 -- validate and follow the directives.
-local function call_chain(context_chain, pre_directives)
+local function call_chain(context_chain)
 end
 
 local function mkResolver(settings)
@@ -143,7 +147,7 @@ local function mkResolver(settings)
 			-- TODO: better error message
 			error("INVALID SYNTAX! Chain containing only userdata pipes or env directives or containing invalid directives before the first command was provided!")
 		end
-		call_chain(chain, directives)
+		call_chain(chain)
 		-- return self because then you either poll or wait for the result
 		-- or maybe optionally grab the raw output and error pipes?
 		-- (Maybe with MITM listeners on them for caching purposes?)
@@ -154,23 +158,22 @@ local function mkResolver(settings)
 end
 
 local function mkSpecialCallAction(settings, resolve)
-	local function mark(self, key, value)
-		local ctx = resolve(self)
-		ctx.cache[key] = value
-	end
-	local function append_mark(self, key, value)
-		local ctx = resolve(self)
-		local cache = ctx.cache
-		cache[key] = cache[key] or {}
-		table.insert(cache[key], value)
-	end
 	return function(SKIP, self, first, ...)
 		local ftype = type(first)
 		-- this one should be a function that receives self to set options on, and if it returns nil it returns self, otherwise it returns whatever it returns
 		if ftype == "function" then
-			error("TODO: implement")
+			local res = pack(first(self))
+			if res[1] then
+				return unpack_(res, 1, res.n)
+			end
 		elseif ftype == "table" then -- env, shallow copy into opts.env
-			error("TODO: implement")
+			local MT = getmetatable(self)
+			local env = (MT.opts or {}).env or {}
+			MT.opts = MT.opts or {}
+			for k, v in pairs(first) do
+				env[k] = v
+			end
+			MT.opts.env = env
 		elseif first == "cache" then -- whether to cache and reuse stdout and stderr in a chain for the next command or reading via one of the below commands
 			local argn = select("#", ...)
 			local MT = getmetatable(self)
@@ -189,25 +192,59 @@ local function mkSpecialCallAction(settings, resolve)
 			end
 			MT.opts = opts
 		elseif first == "on_exit" then -- takes 1 arg, same as the function type directive
-			error("TODO: implement")
+			local MT = getmetatable(self)
+			local exits = (MT.opts or {}).on_exit_hooks or {}
+			table.insert(exits, first)
+			MT.opts = MT.opts or {}
+			MT.opts.on_exit_hooks = exits
 		elseif first == "clean_env" then -- don't inherit the env from process for this process
-			error("TODO: implement")
+			local MT = getmetatable(self)
+			MT.opts = MT.opts or {}
+			MT.opts.clean_env = true
 		elseif first == "detach" then -- sets detached for spawn
-			error("TODO: implement")
+			local MT = getmetatable(self)
+			MT.opts = MT.opts or {}
+			MT.opts.detach = true
 		elseif first == "deref" then -- derefs this process handle, requires detach
-			error("TODO: implement")
+			local MT = getmetatable(self)
+			MT.opts = MT.opts or {}
+			MT.opts.deref = true
 		elseif first == "windows" then -- hide verbatim hide_console hide_gui
-			error("TODO: implement")
+			local winopts = ({ ... })[1]
+			if type(winopts) == "table" then
+				local MT = getmetatable(self)
+				local opts = MT.opts or {}
+				MT.opts = opts
+				for _, n in ipairs({ "hide", "verbatim", "hide_console", "hide_gui" }) do
+					if winopts[n] ~= nil then
+						opts[n] = winopts[n]
+					end
+				end
+			end
 		elseif first == "cwd" then -- sets cwd for current
-			error("TODO: implement")
+			local dir = ({ ... })[1]
+			if dir then
+				local MT = getmetatable(self)
+				MT.opts = MT.opts or {}
+				MT.opts.cwd = tostring(dir)
+			end
 		elseif first == "uid" then -- sets uid for current
-			error("TODO: implement")
+			local uid = tonumber(({ ... })[1])
+			if uid then
+				local MT = getmetatable(self)
+				MT.opts = MT.opts or {}
+				MT.opts.uid = uid
+			end
 		elseif first == "gid" then -- sets gid for current
-			error("TODO: implement")
+			local gid = tonumber(({ ... })[1])
+			if gid then
+				local MT = getmetatable(self)
+				MT.opts = MT.opts or {}
+				MT.opts.gid = gid
+			end
 		elseif first == "run" then
-			-- NOTE: I think all the ones above here are simply setting metatable opts on self?
-			-- but the ones below might have to resolve and do something with context?
-			return self[nil]
+			-- NOTE: the ones below might have to resolve and do something with context?
+			local _ = self[nil]
 		elseif first == "clear" then -- clear any cached results, both any final ones placed on the object's metafield, and internal ones, for this object
 			error("TODO: implement")
 		elseif first == "kill" then -- kill to process handle, with optional signal argument
