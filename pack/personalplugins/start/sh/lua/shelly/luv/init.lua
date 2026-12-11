@@ -176,6 +176,7 @@ end
 -- which will contain done = "timeout"|boolean|nil
 -- and if done will also contain the final stdout stderr and exitcode and signal
 -- calling the stdout and stderr functions should return the raw output pipes from cache and disable getting the string form unless a second true argument is provided in which case it sets up a cached pipe so that it can do both
+-- dont forget to insert the desired outputs from the previous command first in the inputs for the next one here
 
 ---@param context_chain ({ path: string, opts_no_io: table, on_exit: function, cache: table, meta: table, stdio: table })[]
 local function call_chain(context_chain)
