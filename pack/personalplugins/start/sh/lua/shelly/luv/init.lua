@@ -170,7 +170,12 @@ end
 
 -- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
 -- if cache, should use the cached write and store in ctx.cache.outputs[fdnum]
--- validate and follow the directives.
+-- validate and follow the directives in stdio table to create the final stdio table for uv.spawn,
+-- dont forget about the other non directive options from meta.opts too
+-- should create a final result table meta.result on the last one,
+-- which will contain done = "timeout"|boolean|nil
+-- and if done will also contain the final stdout stderr and exitcode and signal
+-- calling the stdout and stderr functions should return the raw output pipes from cache and disable getting the string form unless a second true argument is provided in which case it sets up a cached pipe so that it can do both
 
 ---@param context_chain ({ path: string, opts_no_io: table, on_exit: function, cache: table, meta: table, stdio: table })[]
 local function call_chain(context_chain)
