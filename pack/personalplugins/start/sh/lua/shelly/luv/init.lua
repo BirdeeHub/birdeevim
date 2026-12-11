@@ -35,6 +35,68 @@ local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- args from ctx is like pack result
+-- options_no_io.args should not be
+-- stdio stuff gets collected in its own table, the call_chain function takes those and the options_no_io to make final uv.spawn options, and path and on_exit too obviously are to be passed directly
+---@param ctx { args: table, meta: table, name: string, cache: table, inputs: table[], env_directives: table[], directives: table[], parent: table, from_call: boolean, }
+---@return { path: string, opts_no_io: table, on_exit: function, cache: table, meta: table, stdio: table }
+local function fixup_last_command(ctx)
+	local exits = {}
+	local stdio = { [0] = ctx.inputs }
+	for _, v in ipairs(ctx.directives) do
+		local ntype = type(v.name)
+		if ntype == "function" then
+			table.insert(exits, v.name)
+		elseif ntype == "userdata" then
+			local fdlist = stdio[1] or {}
+			table.insert(fdlist, v)
+			stdio[1] = fdlist
+		elseif ntype == "number" then
+			local fdlist = stdio[v.name] or {}
+			table.insert(fdlist, v)
+			stdio[v.name] = fdlist
+		else
+			error("invalid directive of type " .. ntype)
+		end
+	end
+	local opts = ctx.meta.opts or {}
+	local env = {}
+	for _, v in ipairs(ctx.env_directives) do
+		for k, val in pairs(v.name or {}) do
+			env[k] = val
+		end
+	end
+	for k, v in pairs(opts.env or {}) do
+		env[k] = v
+	end
+	local args = {}
+	local args_og = ctx.args
+	for i = 1, ctx.args.n do
+		local v = args_og[i]
+		if v then
+			table.insert(args, tostring(v))
+		end
+	end
+	local opts_no_io = {
+		args = args,
+		env = env,
+		cwd = opts.cwd,
+		uid = opts.uid,
+		gid = opts.gid,
+		hide = opts.hide,
+		hide_console = opts.hide_console,
+		hide_gui = opts.hide_gui,
+		verbatim = opts.verbatim,
+		detached = opts.detached,
+	}
+	local on_exit = function (...)
+		for _, f in ipairs(exits) do
+			f(...)
+		end
+	end
+	return { path = ctx.name, opts_no_io = opts_no_io, stdio = stdio, meta = ctx.meta, cache = ctx.cache, on_exit = on_exit }
+end
+
 -- for indexed items other than commands:
 -- directives define for the previous command
 -- they should be integer keys for fd,
@@ -52,28 +114,22 @@ end
 local function collect_context_chain(ctx, resolve)
 	local nodes = {}
 	local last_cmd
-	local hanging_pipes
 	local directives = {}
-	local hanging_env_directives
 	while ctx do
 		local ntype = type(ctx.name)
 		if ntype == "userdata" then
 			if last_cmd then
 				table.insert(last_cmd.inputs, 1, ctx)
 			else
-				hanging_pipes = hanging_pipes or {}
-				table.insert(hanging_pipes, 1, ctx)
+				table.insert(directives, 1, ctx)
 			end
 		elseif ntype == "string" then
 			if last_cmd then
-				table.insert(nodes, 1, last_cmd)
+				local processed = fixup_last_command(last_cmd)
+				table.insert(nodes, 1, processed)
 				last_cmd = ctx
 			else
 				last_cmd = ctx
-				last_cmd.outputs = hanging_pipes
-				hanging_pipes = nil
-				last_cmd.end_env_directives = hanging_env_directives
-				hanging_env_directives = nil
 			end
 			last_cmd.inputs = {}
 			last_cmd.env_directives = {}
@@ -83,57 +139,40 @@ local function collect_context_chain(ctx, resolve)
 			if last_cmd then
 				local context = resolve(ctx.name)
 				if context then
-					-- ctx ends up with the normal fields plus inputs, directives, and maybe outputs, and these
-					local ed
-					local pipes
-					local predirectives
-					ctx.collected_context, predirectives, pipes, ed = collect_context_chain(context, resolve)
-					if predirectives then
-						-- TODO: better error message
-						error("INVALID SYNTAX! Chain containing invalid directives before the first command was provided!")
-					end
-					-- ed and pipes are provided only if the chain contained no commands
-					if ed then
-						for i, v in ipairs(ed or {}) do
-							table.insert(last_cmd.env_directives, i, v)
-						end
-					elseif pipes then
-						for i, v in ipairs(pipes or {}) do
-							table.insert(last_cmd.inputs, i, v)
-						end
-					else -- it is a command to run and hook up
-						table.insert(last_cmd.inputs, 1, ctx)
-					end
+					ctx.collected_context = collect_context_chain(context, resolve)
+					table.insert(last_cmd.inputs, 1, ctx)
 				else
 					table.insert(last_cmd.env_directives, 1, ctx)
 				end
 			else
-				hanging_env_directives = hanging_env_directives or {}
-				table.insert(hanging_env_directives, 1, ctx)
+				error("env (and also input or fd 0) directives appear before their associated command, unlike other directives, and may not appear last after all other commands")
 			end
-		elseif ntype == "number" and last_cmd and ctx.name == 0 then
-			table.insert(last_cmd.inputs, 1, ctx)
+		elseif ntype == "number" and ctx.name == 0 then
+			if last_cmd then
+				table.insert(last_cmd.inputs, 1, ctx)
+			else
+				error("input or fd 0 (as well as env) directives appear before their associated command, unlike other directives, and may not appear last after all other commands")
+			end
 		else
 			table.insert(directives, 1, ctx)
 		end
 		ctx = resolve(ctx.parent)
 	end
 	if last_cmd then
-		table.insert(nodes, 1, last_cmd)
+		local processed = fixup_last_command(last_cmd)
+		table.insert(nodes, 1, processed)
 	end
-	return nodes,
-		-- if any directives before the first command, return them too,
-		next(directives) and directives or nil,
-		--also if there was only pipes, return that, if it was a child, just use them as inputs.
-		-- if it was the outer one, then thats an error
-		hanging_pipes,
-		-- same for env directives
-		hanging_env_directives
+	if next(directives) then
+		error("all directives other than env and input (fd 0) directives appear after their associated command and may not appear first before all other commands")
+	end
+	return nodes
 end
 
 -- TODO: this should iterate along the list and setup, connect, and call uv.spawn definitions
 -- if cache, should use the cached write and store in ctx.cache.outputs[fdnum]
 -- validate and follow the directives.
+
+---@param context_chain ({ path: string, opts_no_io: table, on_exit: function, cache: table, meta: table, stdio: table })[]
 local function call_chain(context_chain)
 end
 
@@ -143,11 +182,7 @@ local function mkResolver(settings)
 		if not ctx then
 			return nil
 		end
-		local chain, directives, pipes, env = collect_context_chain(ctx, resolve)
-		if pipes or env or directives then
-			-- TODO: better error message
-			error("INVALID SYNTAX! Chain containing only userdata pipes or env directives or containing invalid directives before the first command was provided!")
-		end
+		local chain = collect_context_chain(ctx, resolve)
 		call_chain(chain)
 		-- return self because then you either poll or wait for the result
 		-- or maybe optionally grab the raw output and error pipes?
@@ -208,7 +243,7 @@ local function mkSpecialCallAction(settings, resolve)
 		elseif first == "detach" then -- sets detached for spawn
 			local MT = getmetatable(self)
 			MT.opts = MT.opts or {}
-			MT.opts.detach = true
+			MT.opts.detached = true
 		elseif first == "deref" then -- derefs this process handle, requires detach
 			local MT = getmetatable(self)
 			MT.opts = MT.opts or {}
