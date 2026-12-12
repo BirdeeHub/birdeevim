@@ -4,7 +4,6 @@ require('birdee').openLibs()
 package.add_dir("./lua")
 
 local sh = require('shelly').luv()
--- run doesnt wait, but wait isn't implemented yet. Eventually tostring will wait also
 print(sh.seq(1, 10).wc "-l") -- default includes 1
 print(sh.seq(1, 10)[sh.seq(1, 10)].wc "-l") -- default includes 1
 print(sh.seq(1, 10)[2][sh.seq(1, 10)].wc "-l") -- include only 2
