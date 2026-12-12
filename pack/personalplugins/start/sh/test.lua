@@ -11,7 +11,7 @@ print(sh.seq(1, 10)[2][sh.seq(1, 10)].wc "-l") -- include only 2
 print(sh.seq(1, 10)[1](false)[2][sh.seq(1, 10)].wc "-l") -- This one is the same as above
 print(sh.seq(1, 10)[1][2][sh.seq(1, 10)][sh.seq(1, 10)].wc "-l") -- This one means include both
 
-print(sh[0]"my stdin string".echo[2][sh.seq(1, 10)].wc "-l" [nil])
+print(sh[0]"my stdin string".echo[sh.seq(1, 10)].wc "-l" [nil])
 
 local _ = sh.seq(1, 10).wc "-l"[1](1) "wait" -- hook it up to stdout
 
