@@ -56,7 +56,7 @@ vim.keymap.set('n', '<leader>e', vim.diagnostic.open_float, { desc = 'Open float
 vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostics list' })
 
 -- replay last recorded register
-vim.keymap.set('n', '<C-2>', function()
+vim.keymap.set('n', '<m-q>', function()
   local reg = vim.fn.reg_recorded()
   return reg == '' and '' or ('@' .. reg)
 end, { expr = true })
