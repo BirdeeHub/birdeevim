@@ -1,1 +1,1 @@
-TODO: make a luv backend for shelly
+TODO: finish the luv backend for shelly
